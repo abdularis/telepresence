@@ -813,7 +813,7 @@ const defaultDefaultManagerNamespace = ""
 
 var defaultCluster = Cluster{ //nolint:gochecknoglobals // constant
 	DefaultManagerNamespace: defaultDefaultManagerNamespace,
-	AgentPortForward:        true,
+	AgentPortForward:        false,
 }
 
 func (cc *Cluster) defaults() DefaultsAware {
