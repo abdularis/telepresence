@@ -54,7 +54,14 @@ func (id *Identifier) ContainerName() string {
 
 // IdentifierFromFlags returns a unique name created from the name of the current context
 // and the active namespace denoted by the given flagMap.
-func IdentifierFromFlags(ctx context.Context, name string, flagMap map[string]string, kubeConfigData []byte, containerized bool) (*Identifier, error) {
+// When managerAddress is non-empty (direct mode) the identity is derived from the manager
+// address and namespace without any Kubernetes API access.
+func IdentifierFromFlags(ctx context.Context, name string, flagMap map[string]string, kubeConfigData []byte, containerized bool, managerAddress string) (*Identifier, error) {
+	if managerAddress != "" {
+		// Direct mode: use manager address as the context name, namespace from flags or default.
+		ns := flagMap["namespace"]
+		return NewIdentifier(name, managerAddress, ns, containerized), nil
+	}
 	cc := flagMap["context"]
 	ns := flagMap["namespace"]
 	if cc == "" || ns == "" {

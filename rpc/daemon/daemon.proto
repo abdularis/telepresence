@@ -153,6 +153,9 @@ message NetworkConfig {
 
   // The completely merged client Config, unless daemon runs embedded
   optional bytes client_config = 7;
+
+  // Direct traffic-manager address (host:port). When set, kubeconfig/k8s API is not used.
+  string manager_address = 11;
 }
 
 message SetDNSExcludesRequest {

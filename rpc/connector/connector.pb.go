@@ -268,6 +268,8 @@ type ConnectRequest struct {
 	// Kubeconfig YAML, if not to be loaded from file.
 	KubeconfigData []byte `protobuf:"bytes,12,opt,name=kubeconfig_data,json=kubeconfigData,proto3,oneof" json:"kubeconfig_data,omitempty"`
 	ClientId       string `protobuf:"bytes,13,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	// Direct traffic-manager address (host:port). When set, kubeconfig/k8s API is not used.
+	ManagerAddress string `protobuf:"bytes,14,opt,name=manager_address,json=managerAddress,proto3" json:"manager_address,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -382,6 +384,13 @@ func (x *ConnectRequest) GetKubeconfigData() []byte {
 func (x *ConnectRequest) GetClientId() string {
 	if x != nil {
 		return x.ClientId
+	}
+	return ""
+}
+
+func (x *ConnectRequest) GetManagerAddress() string {
+	if x != nil {
+		return x.ManagerAddress
 	}
 	return ""
 }
@@ -1763,7 +1772,7 @@ const file_connector_connector_proto_rawDesc = "" +
 	"\vInterceptor\x12!\n" +
 	"\fintercept_id\x18\x01 \x01(\tR\vinterceptId\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12%\n" +
-	"\x0econtainer_name\x18\x03 \x01(\tR\rcontainerName\"\x86\x06\n" +
+	"\x0econtainer_name\x18\x03 \x01(\tR\rcontainerName\"\xaf\x06\n" +
 	"\x0eConnectRequest\x12T\n" +
 	"\n" +
 	"kube_flags\x18\x01 \x03(\v25.telepresence.connector.ConnectRequest.KubeFlagsEntryR\tkubeFlags\x12+\n" +
@@ -1780,7 +1789,8 @@ const file_connector_connector_proto_rawDesc = "" +
 	"\x11manager_namespace\x18\a \x01(\tR\x10managerNamespace\x12Y\n" +
 	"\venvironment\x18\b \x03(\v27.telepresence.connector.ConnectRequest.EnvironmentEntryR\venvironment\x12,\n" +
 	"\x0fkubeconfig_data\x18\f \x01(\fH\x00R\x0ekubeconfigData\x88\x01\x01\x12\x1b\n" +
-	"\tclient_id\x18\r \x01(\tR\bclientId\x1a<\n" +
+	"\tclient_id\x18\r \x01(\tR\bclientId\x12'\n" +
+	"\x0fmanager_address\x18\x0e \x01(\tR\x0emanagerAddress\x1a<\n" +
 	"\x0eKubeFlagsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a>\n" +

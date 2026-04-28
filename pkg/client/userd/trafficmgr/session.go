@@ -169,14 +169,20 @@ func NewSession(
 ) (session userd.Session, info *rpc.ConnectInfo, err error) {
 	clog.Info(config, "-- Starting new session")
 
-	clog.Infof(config, "Connecting to k8s context %s (%s) ...", config.KubeContext, config.Server)
-
-	cluster, err := k8s.ConnectCluster(cr, config)
-	if err != nil {
-		clog.Errorf(config, "unable to track k8s cluster: %+v", err)
-		return nil, nil, err
+	var cluster *k8s.Cluster
+	if cr.ManagerAddress != "" {
+		// Direct mode: use the stub cluster built from the manager address; no k8s API calls.
+		clog.Infof(config, "Connecting directly to traffic-manager at %s ...", cr.ManagerAddress)
+		cluster = k8s.NewDirectModeCluster(config, cr.MappedNamespaces)
+	} else {
+		clog.Infof(config, "Connecting to k8s context %s (%s) ...", config.KubeContext, config.Server)
+		cluster, err = k8s.ConnectCluster(cr, config)
+		if err != nil {
+			clog.Errorf(config, "unable to track k8s cluster: %+v", err)
+			return nil, nil, err
+		}
+		clog.Infof(cluster, "Connected to context %s, namespace %s (%s)", cluster.KubeContext, cluster.Namespace, cluster.Server)
 	}
-	clog.Infof(cluster, "Connected to context %s, namespace %s (%s)", cluster.KubeContext, cluster.Namespace, cluster.Server)
 
 	clog.Info(cluster, "Connecting to traffic manager...")
 	installID, err := client.InstallID(cluster)
@@ -200,9 +206,10 @@ func NewSession(
 	tmgr.updateClientConfig(ctx, cr.MappedNamespaces)
 
 	oi := tmgr.getNetworkInfo(cr)
-	if !service.RootSessionInProcess() {
+	if !service.RootSessionInProcess() && !config.IsDirectMode() {
 		// Root daemon needs this to authenticate with the cluster. Potential exec configurations in the kubeconfig
 		// must be executed by the user, not by root.
+		// Not needed (and not possible) in direct mode.
 		oi.KubeconfigData, err = patcher.CreateExternalKubeConfig(tmgr.Context, config.ClientConfig, tmgr.KubeContext, func([]string) (string, string, string, error) {
 			return client.GetExe(tmgr), service.ListenerAddress().String(), client.GetConfigFile(tmgr), nil
 		}, nil)
@@ -222,7 +229,9 @@ func NewSession(
 	// Collect data on how long connection time took
 	clog.Debug(tmgr, "Finished connecting to traffic manager")
 
-	tmgr.AddNamespaceEventHandler(tmgr.updateDaemonNamespaces)
+	if !config.IsDirectMode() {
+		tmgr.AddNamespaceEventHandler(tmgr.updateDaemonNamespaces)
+	}
 	ci, err := tmgr.status(ctx, true)
 	return tmgr, ci, err
 }
@@ -283,8 +292,18 @@ func connectMgr(
 	cr *rpc.ConnectRequest,
 ) (*session, error) {
 	cfg := client.GetConfig(cluster)
-	mgrNs := k8s.GetManagerNamespace(cluster)
-	conn, managerName, managerVersion, err := cluster.ConnectToManager(timeoutCtx, mgrNs)
+	var conn *grpc.ClientConn
+	var managerName string
+	var managerVersion semver.Version
+	var err error
+
+	if cr.ManagerAddress != "" {
+		// Direct mode: dial the traffic-manager without Kubernetes port-forward.
+		conn, managerName, managerVersion, err = k8s.ConnectToManagerDirect(timeoutCtx, cr.ManagerAddress)
+	} else {
+		mgrNs := k8s.GetManagerNamespace(cluster)
+		conn, managerName, managerVersion, err = cluster.ConnectToManager(timeoutCtx, mgrNs)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +396,15 @@ func (s *session) reconnectManager() (returnedErr error) {
 	tc, cancel := tos.TimeoutContext(s, client.TimeoutTrafficManagerConnect)
 	defer cancel()
 
-	conn, managerName, managerVersion, err := s.ConnectToManager(tc, k8s.GetManagerNamespace(s))
+	var conn *grpc.ClientConn
+	var managerName string
+	var managerVersion semver.Version
+	var err error
+	if s.IsDirectMode() {
+		conn, managerName, managerVersion, err = k8s.ConnectToManagerDirect(tc, s.Server)
+	} else {
+		conn, managerName, managerVersion, err = s.ConnectToManager(tc, k8s.GetManagerNamespace(s))
+	}
 	if err != nil {
 		return err
 	}
@@ -687,7 +714,22 @@ func (s *session) remainLoop(_ context.Context) error {
 // If the request is not aligned, it returns a ConnectInfo with the error code set to MUST_RESTART.
 // If the request is aligned, it returns nil.
 func (s *session) CheckStatus(cr *rpc.ConnectRequest) error {
-	config, err := k8s.DaemonKubeconfig(s, cr)
+	var config *k8s.Kubeconfig
+	if cr.ManagerAddress != "" || s.IsDirectMode() {
+		// Direct mode: compatibility is determined solely by manager address and namespace.
+		if cr.ManagerAddress != s.Server {
+			return errcat.User.New("Cluster configuration changed, please quit telepresence and reconnect")
+		}
+		if requestNs := cr.KubeFlags["namespace"]; requestNs != "" && requestNs != s.Namespace {
+			return errcat.User.New("Cluster configuration changed, please quit telepresence and reconnect")
+		}
+		if !s.subnetViaWorkloadsEqual(cr.SubnetViaWorkloads) {
+			return errcat.User.New("Cluster configuration changed, please quit telepresence and reconnect")
+		}
+		return nil
+	}
+	var err error
+	config, err = k8s.DaemonKubeconfig(s, cr)
 	if err != nil {
 		// Treat an incomplete request as OK. It stems from an implicit
 		// connect that doesn't define a kubeconfig at all.
@@ -861,6 +903,7 @@ func (s *session) getNetworkInfo(cr *rpc.ConnectRequest) *rootdRpc.NetworkConfig
 		SubnetViaWorkloads: s.subnetViaWorkloads,
 		HomeDir:            homedir.HomeDir(),
 		ClientConfig:       jsonCfg,
+		ManagerAddress:     cr.ManagerAddress,
 	}
 }
 

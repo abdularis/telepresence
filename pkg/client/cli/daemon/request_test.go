@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
+	"github.com/telepresenceio/telepresence/rpc/v2/connector"
 	"github.com/telepresenceio/telepresence/rpc/v2/daemon"
 )
 
@@ -216,4 +217,32 @@ func Test_parseProxyVias(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCommitDirectModeSkipsKubeconfig(t *testing.T) {
+	cr := &Request{
+		ConnectRequest: &connector.ConnectRequest{
+			ManagerAddress: "localhost:8081",
+			KubeFlags:      map[string]string{"namespace": "myns"},
+		},
+	}
+	ctx, err := cr.Commit(context.Background())
+	require.NoError(t, err)
+	// The request should be stored in context.
+	stored := GetRequest(ctx)
+	require.NotNil(t, stored)
+	require.Equal(t, "localhost:8081", stored.ManagerAddress)
+}
+
+func TestCommitDirectModeRejectsProxyVia(t *testing.T) {
+	cr := &Request{
+		ConnectRequest: &connector.ConnectRequest{
+			ManagerAddress: "localhost:8081",
+			KubeFlags:      map[string]string{},
+		},
+		proxyVia: []string{"10.0.0.0/8=myworkload"},
+	}
+	_, err := cr.Commit(context.Background())
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "--proxy-via is not supported when --manager-address is set")
 }

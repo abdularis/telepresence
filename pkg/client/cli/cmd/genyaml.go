@@ -39,6 +39,9 @@ type genYAMLCommand struct {
 
 func genYAML() *cobra.Command {
 	info := genYAMLCommand{}
+	notImplemented := func(cmd *cobra.Command, _ []string) error {
+		return errcat.User.New("genyaml is not supported in direct manager address mode (requires Kubernetes API access)")
+	}
 	cmd := &cobra.Command{
 		Use:  "genyaml",
 		Args: cobra.NoArgs,
@@ -53,17 +56,21 @@ container, and a volume into the workload; you can do this by running "genyaml c
 NOTE: It is recommended that you not do this unless strictly necessary. Instead, we suggest letting
 telepresence's webhook injector configure the traffic agents on demand.`,
 		ValidArgsFunction: cobra.NoFileCompletions,
+		RunE:              notImplemented,
 	}
 	fs := cmd.PersistentFlags()
 	fs.StringVarP(&info.outputFile, "output", "o", "-",
 		"Path to the file to place the output in. Defaults to '-' which means stdout.")
-	cmd.AddCommand(
+	for _, sub := range []*cobra.Command{
 		genConfigMapSubCommand(&info),
 		genContainerSubCommand(&info),
 		genInitContainerSubCommand(&info),
 		genVAnnotationsSubCommand(&info),
 		genVolumeSubCommand(&info),
-	)
+	} {
+		sub.RunE = notImplemented
+		cmd.AddCommand(sub)
+	}
 	return cmd
 }
 

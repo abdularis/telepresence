@@ -1,7 +1,11 @@
 package daemon_test
 
 import (
+	"context"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/daemon"
 	"github.com/telepresenceio/telepresence/v2/pkg/ioutil"
@@ -74,4 +78,38 @@ func TestSafeContainerName(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestIdentifierFromFlagsDirectMode_NoK8sAccess(t *testing.T) {
+	// IdentifierFromFlags with a manager address should succeed without needing a kubeconfig file.
+	ctx := context.Background()
+	id, err := daemon.IdentifierFromFlags(ctx, "", map[string]string{"namespace": "myns"}, nil, false, "localhost:8081")
+	require.NoError(t, err)
+	assert.Equal(t, "localhost:8081", id.KubeContext)
+	assert.Equal(t, "myns", id.Namespace)
+	assert.False(t, id.Containerized)
+}
+
+func TestIdentifierFromFlagsDirectMode_DefaultNamespace(t *testing.T) {
+	ctx := context.Background()
+	id, err := daemon.IdentifierFromFlags(ctx, "", map[string]string{}, nil, false, "localhost:8081")
+	require.NoError(t, err)
+	assert.Equal(t, "localhost:8081", id.KubeContext)
+	assert.Equal(t, "default", id.Namespace)
+}
+
+func TestIdentifierFromFlagsDirectMode_NameIncludesAddress(t *testing.T) {
+	ctx := context.Background()
+	id, err := daemon.IdentifierFromFlags(ctx, "", map[string]string{"namespace": "staging"}, nil, false, "localhost:8081")
+	require.NoError(t, err)
+	// The auto-generated name should be derived from the manager address and namespace.
+	assert.Contains(t, id.Name, "localhost")
+	assert.Contains(t, id.Name, "staging")
+}
+
+func TestIdentifierFromFlagsDirectMode_CustomName(t *testing.T) {
+	ctx := context.Background()
+	id, err := daemon.IdentifierFromFlags(ctx, "my-conn", map[string]string{"namespace": "myns"}, nil, false, "localhost:8081")
+	require.NoError(t, err)
+	assert.Equal(t, "my-conn", id.Name)
 }

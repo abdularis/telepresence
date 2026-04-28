@@ -273,6 +273,10 @@ func (kc *Cluster) GetCurrentNamespaces(forClientAccess bool) []string {
 }
 
 func (kc *Cluster) GetManagerInstallId() string {
+	if kc.IsDirectMode() {
+		// Direct mode: manager install ID is not available without Kubernetes API access.
+		return ""
+	}
 	managerID, _ := k8sapi.GetNamespaceID(kc, GetManagerNamespace(kc))
 	return managerID
 }

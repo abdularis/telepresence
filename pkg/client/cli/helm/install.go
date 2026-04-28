@@ -63,6 +63,9 @@ func (hr *Request) Run(ctx context.Context, cr *connector.ConnectRequest) (err e
 			err = errcat.NoDaemonLogs.New(err)
 		}
 	}()
+	if cr.ManagerAddress != "" {
+		return errcat.User.New("helm install/upgrade/uninstall is not supported in direct manager address mode (requires Kubernetes API access)")
+	}
 	if hr.ReuseValues && hr.ResetValues {
 		return errors.New("--reset-values and --reuse-values are mutually exclusive")
 	}

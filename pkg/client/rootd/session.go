@@ -205,15 +205,32 @@ type session struct {
 // createSession will establish a connection to the traffic-manager and return a new properly initialized session object.
 func createSession(sessionCtx, dialCtx context.Context, mi *rpc.NetworkConfig, activity chan<- time.Time) (s *session, err error) {
 	clog.Info(sessionCtx, "-- Starting new session")
-	kc, err := k8s.NewKubeconfig(sessionCtx, true, mi.KubeFlags, mi.ManagerNamespace, mi.KubeconfigData)
-	if err != nil {
-		return nil, err
+
+	var kc *k8s.Kubeconfig
+	var cl *k8s.Cluster
+	var conn *grpc.ClientConn
+	var ver semver.Version
+
+	if mi.ManagerAddress != "" {
+		// Direct mode: bypass Kubernetes API, dial the manager directly.
+		ns := mi.Namespace
+		if ns == "" {
+			ns = "default"
+		}
+		kc = k8s.NewDirectModeKubeconfig(sessionCtx, ns, mi.ManagerNamespace, mi.ManagerAddress)
+		cl = k8s.NewDirectModeCluster(kc, mi.MappedNamespaces)
+		conn, _, ver, err = k8s.ConnectToManagerDirect(dialCtx, mi.ManagerAddress)
+	} else {
+		kc, err = k8s.NewKubeconfig(sessionCtx, true, mi.KubeFlags, mi.ManagerNamespace, mi.KubeconfigData)
+		if err != nil {
+			return nil, err
+		}
+		cl, err = k8s.NewCluster(kc, mi.MappedNamespaces)
+		if err != nil {
+			return nil, err
+		}
+		conn, _, ver, err = cl.ConnectToManager(dialCtx, mi.ManagerNamespace)
 	}
-	cl, err := k8s.NewCluster(kc, mi.MappedNamespaces)
-	if err != nil {
-		return nil, err
-	}
-	conn, _, ver, err := cl.ConnectToManager(dialCtx, mi.ManagerNamespace)
 	if err != nil {
 		return nil, err
 	}

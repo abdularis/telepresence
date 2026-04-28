@@ -381,9 +381,11 @@ type NetworkConfig struct {
 	// Kubeconfig YAML, if not to be loaded from file.
 	KubeconfigData []byte `protobuf:"bytes,6,opt,name=kubeconfig_data,json=kubeconfigData,proto3,oneof" json:"kubeconfig_data,omitempty"`
 	// The completely merged client Config, unless daemon runs embedded
-	ClientConfig  []byte `protobuf:"bytes,7,opt,name=client_config,json=clientConfig,proto3,oneof" json:"client_config,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ClientConfig []byte `protobuf:"bytes,7,opt,name=client_config,json=clientConfig,proto3,oneof" json:"client_config,omitempty"`
+	// Direct traffic-manager address (host:port). When set, kubeconfig/k8s API is not used.
+	ManagerAddress string `protobuf:"bytes,11,opt,name=manager_address,json=managerAddress,proto3" json:"manager_address,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *NetworkConfig) Reset() {
@@ -484,6 +486,13 @@ func (x *NetworkConfig) GetClientConfig() []byte {
 		return x.ClientConfig
 	}
 	return nil
+}
+
+func (x *NetworkConfig) GetManagerAddress() string {
+	if x != nil {
+		return x.ManagerAddress
+	}
+	return ""
 }
 
 type SetDNSExcludesRequest struct {
@@ -1082,7 +1091,7 @@ const file_daemon_daemon_proto_rawDesc = "" +
 	"\x05error\x18\a \x01(\tR\x05error\"G\n" +
 	"\x11SubnetViaWorkload\x12\x16\n" +
 	"\x06subnet\x18\x01 \x01(\tR\x06subnet\x12\x1a\n" +
-	"\bworkload\x18\x02 \x01(\tR\bworkload\"\xec\x04\n" +
+	"\bworkload\x18\x02 \x01(\tR\bworkload\"\x95\x05\n" +
 	"\rNetworkConfig\x12;\n" +
 	"\asession\x18\x01 \x01(\v2!.telepresence.manager.SessionInfoR\asession\x12X\n" +
 	"\x14subnet_via_workloads\x18\x02 \x03(\v2&.telepresence.daemon.SubnetViaWorkloadR\x12subnetViaWorkloads\x12#\n" +
@@ -1095,7 +1104,8 @@ const file_daemon_daemon_proto_rawDesc = "" +
 	"\n" +
 	"kube_flags\x18\x05 \x03(\v21.telepresence.daemon.NetworkConfig.KubeFlagsEntryR\tkubeFlags\x12,\n" +
 	"\x0fkubeconfig_data\x18\x06 \x01(\fH\x00R\x0ekubeconfigData\x88\x01\x01\x12(\n" +
-	"\rclient_config\x18\a \x01(\fH\x01R\fclientConfig\x88\x01\x01\x1a<\n" +
+	"\rclient_config\x18\a \x01(\fH\x01R\fclientConfig\x88\x01\x01\x12'\n" +
+	"\x0fmanager_address\x18\v \x01(\tR\x0emanagerAddress\x1a<\n" +
 	"\x0eKubeFlagsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x12\n" +

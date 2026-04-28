@@ -150,7 +150,7 @@ func quitDockerDaemons(ctx context.Context) {
 
 func EnsureUserDaemon(ctx context.Context, required bool) (rc context.Context, err error) {
 	cr := daemon.MustGetRequest(ctx)
-	daemonID, err := daemon.IdentifierFromFlags(ctx, cr.Name, cr.KubeFlags, cr.KubeconfigData, cr.Docker)
+	daemonID, err := daemon.IdentifierFromFlags(ctx, cr.Name, cr.KubeFlags, cr.KubeconfigData, cr.Docker, cr.ManagerAddress)
 	if err != nil {
 		return ctx, err
 	}
@@ -502,6 +502,9 @@ func findOrLaunchConnectorDaemon(ctx context.Context, daemonID *daemon.Identifie
 	}
 
 	if cr.Docker {
+		if cr.ManagerAddress != "" {
+			return ctx, false, errcat.User.New("Docker daemon mode is not supported in direct manager address mode (--manager-address)")
+		}
 		if client.GetConfig(ctx).Intercept().UseFtp {
 			err = errcat.Silent.New("FTP is not supported when using Docker. Please set intercept.useFtp=false in your config.yml and try again.")
 			progress.Error(ctx, err)

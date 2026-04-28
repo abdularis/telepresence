@@ -94,14 +94,20 @@ func (s *service) Connect(ctx context.Context, cr *rpc.ConnectRequest) (result *
 	// what kubernetes context that will be used.
 	var kubeConfig *k8s.Kubeconfig
 	sessionCtx, sessionCancel := context.WithCancel(s.Context)
-	kubeConfig, err = k8s.DaemonKubeconfig(client.WithConfig(sessionCtx, cfg), cr)
-	if err != nil {
-		sessionCancel()
-		if s.rootSessionInProc {
-			s.quit(true)
+	if cr.ManagerAddress != "" {
+		// Direct mode: build a stub kubeconfig from the provided manager address and namespace.
+		ns := cr.KubeFlags["namespace"]
+		kubeConfig = k8s.NewDirectModeKubeconfig(client.WithConfig(sessionCtx, cfg), ns, cr.ManagerNamespace, cr.ManagerAddress)
+	} else {
+		kubeConfig, err = k8s.DaemonKubeconfig(client.WithConfig(sessionCtx, cfg), cr)
+		if err != nil {
+			sessionCancel()
+			if s.rootSessionInProc {
+				s.quit(true)
+			}
+			clog.Errorf(ctx, "Failed to obtain kubeconfig: %v", err)
+			return result, err
 		}
-		clog.Errorf(ctx, "Failed to obtain kubeconfig: %v", err)
-		return result, err
 	}
 
 	// The service must know about the clientConfig when the session is created because the session creation

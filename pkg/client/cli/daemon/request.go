@@ -94,6 +94,8 @@ func InitRequest(cmd *cobra.Command) *CobraRequest {
 			`Defaults to all namespaces`)
 	nwFlags.StringVar(&cr.ManagerNamespace, "manager-namespace", "", `The namespace where the traffic manager is to be found. `+
 		`Overrides any other manager namespace set in config`)
+	nwFlags.StringVar(&cr.ManagerAddress, "manager-address", "", `Direct host:port address of the traffic-manager. `+
+		`When set, kubeconfig and Kubernetes API access are not used (expects a kubectl port-forward to the manager).`)
 	nwFlags.StringSliceVar(&cr.AlsoProxy,
 		"also-proxy", nil, ``+
 			`Additional comma separated list of CIDR to proxy`)
@@ -199,6 +201,13 @@ func (cr *Request) Commit(ctx context.Context) (context.Context, error) {
 	cr.SubnetViaWorkloads, err = parseProxyVias(cr.proxyVia)
 	if err != nil {
 		return ctx, errcat.User.New(err)
+	}
+	if cr.ManagerAddress != "" && len(cr.SubnetViaWorkloads) > 0 {
+		return ctx, errcat.User.New("--proxy-via is not supported when --manager-address is set (direct mode)")
+	}
+	if cr.ManagerAddress != "" {
+		// Direct mode: skip kubeconfig parsing entirely.
+		return context.WithValue(ctx, requestKey{}, cr), nil
 	}
 	if len(cr.KubeconfigData) > 0 {
 		kc, err := clientcmd.Load(cr.KubeconfigData)
@@ -486,6 +495,10 @@ func (cr *CobraRequest) autocompleteNamespaces(cmd *cobra.Command, _ []string, t
 
 func (cr *CobraRequest) autocompleteNamespaceFunc(cmd *cobra.Command, stripFunc func(s string) bool) ([]string, cobra.ShellCompDirective) {
 	ctx := cmd.Context()
+	// In direct mode there is no Kubernetes API to query for namespace completions.
+	if cr.ManagerAddress != "" {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
 	nss, err := cr.GetAllNamespaces(cmd)
 	if err != nil {
 		clog.Error(ctx, err)
@@ -499,6 +512,10 @@ func (cr *CobraRequest) autocompleteNamespaceFunc(cmd *cobra.Command, stripFunc 
 
 func (cr *CobraRequest) autocompleteCluster(cmd *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 	ctx := cmd.Context()
+	// In direct mode there is no kubeconfig to read cluster names from.
+	if cr.ManagerAddress != "" {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
 	config, err := cr.GetConfig(cmd)
 	if err != nil {
 		clog.Error(ctx, err)

@@ -165,6 +165,9 @@ message ConnectRequest {
   optional bytes kubeconfig_data = 12;
 
   string client_id = 13;
+
+  // Direct traffic-manager address (host:port). When set, kubeconfig/k8s API is not used.
+  string manager_address = 14;
 }
 
 message ConnectInfo {

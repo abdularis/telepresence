@@ -141,6 +141,8 @@ type Kubeconfig struct {
 	EffectiveFlagMap map[string]string
 	ClientConfig     clientcmd.ClientConfig
 	RestConfig       *rest.Config
+	// directMode is true when connected directly to a traffic-manager without Kubernetes API access.
+	directMode bool
 }
 
 func (kf *Kubeconfig) ToRESTConfig() (*rest.Config, error) {
@@ -630,4 +632,10 @@ func (kf *Kubeconfig) GetClientConfig() clientcmd.ClientConfig {
 
 func (kf *Kubeconfig) GetRestConfig() *rest.Config {
 	return kf.RestConfig
+}
+
+// IsDirectMode returns true when this Kubeconfig was created for direct traffic-manager
+// connectivity and has no Kubernetes API access.
+func (kf *Kubeconfig) IsDirectMode() bool {
+	return kf.directMode
 }
